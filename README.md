@@ -62,8 +62,9 @@ This runs the published image behind Caddy, which obtains the TLS certificate. S
 `sha-<commit>` to pin a version. To build the image from source and serve it on
 `localhost:8080` without Caddy, run `docker compose up --build`.
 
-The image is distroless (glibc only, no shell or package manager) and runs as an unprivileged
-user with a read-only filesystem, no capabilities and a process limit.
+The image is built for `linux/amd64` and `linux/arm64`. It is distroless (glibc only, no shell
+or package manager) and runs as an unprivileged user with a read-only filesystem, no capabilities
+and a process limit.
 
 Then open the app, log in, and authorize the bridge once: log in to Philips, press the link button
 on the bridge, and complete the setup.

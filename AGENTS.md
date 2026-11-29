@@ -115,6 +115,9 @@ operation in flight are grayed out on every client; the mark expires after 5 s.
 
 ## Containers
 
+GitHub CI builds and smoke-tests amd64 and arm64 on native runners, then publishes one
+multi-architecture tag (the Forgejo mirror builds amd64 only).
+
 Distroless `base-nossl` runtime (the executable needs glibc only; TLS and CA roots are Bun's own),
 UID 1001, read-only root filesystem, no capabilities, process limit, `noexec` `/tmp`; only
 `/app/data` is writable. The executable does not read `.env` or `bunfig.toml`. Code generation from
