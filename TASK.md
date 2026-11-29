@@ -14,15 +14,13 @@ Another huge problem is that there's effectively no way to control my lamps when
 
 # Design
 
-This will be a project with a Ktor-based backend and Compose Multiplatform UI (web + desktop + android).
+The whole project is TypeScript: a Bun server compiled with `bun build --compile --bytecode` and a Solid web client installed as a PWA. There are no native apps.
 
-shared/ is for data model
+src/shared/ is for data model
 
-server/ will be a constantly running process to be hosted on my VDS that will actively manage the state of lamps using Philips Cloud Hue API.
+src/server/ is a constantly running process hosted on my VDS that actively manages the state of lamps using Philips Cloud Hue API. RAM is the bottleneck of that server.
 
-server/ also has to serve the web version of UI.
-
-composeApp is UI. androidApp is Android subproject for UI
+src/server/ also has to serve the web UI from src/web/.
 
 # UI design
 
@@ -30,17 +28,11 @@ composeApp is UI. androidApp is Android subproject for UI
 
 **Desktop/mobile/web flow:**
 
-Server choose (desktop/mobile only) -> Auth -> "Please authorize" screen (if bridge not linked via OAuth) -> Lamps
+Auth -> "Please authorize" screen (if bridge not linked via OAuth) -> Lamps
 
 ## Theme
 
 The app has light/dark theme based on system preference.
-
-## Server choose screen
-
-On the local apps (desktop and android), there should be an initial prompt to give the Ktor server's URL. When a new URL is being entered, try connecting to check if the server is at least reachable.
-
-The prompt has to store URL somewhere locally. Password has to be stored, too.
 
 ## Auth screen
 
@@ -159,14 +151,6 @@ The server has to be fully buildable + deployable with Dockerfile. Meaning that 
 
 Configure GitHub Actions to build snapshots from master. Images have to be tagged by commit hash, we don't need versions currently. The visibilty of pushed containers has to be private. Also, make sure the workflow caches the Docker layers properly.
 
-## Desktop app distribution
-
-The desktop (macOS) app is built as a DMG and published via GitHub Actions:
-
-- On push to `master`, build a DMG, computes its SHA256, and uploads it as a "nightly" GitHub Release.
-- A Homebrew Cask - on orphan `brew` branch. The CI automatically updates the Cask version and SHA256 after each build.
-- Install with: `brew install --cask commandertvis/hue-manager/hue-manager`
-
 Authentication session has to be secure. Be vigilant because it's a private home management system.
 
 Use .env (gitignored) and .env.example (to show structure .env) for configuration of necessary API secrets, including password. Also .env should have region for geo features. Time zone also has to be stored in .env. The default one has to be Europe/Berlin.
@@ -174,9 +158,8 @@ Use .env (gitignored) and .env.example (to show structure .env) for configuratio
 
 ## Rate limiting
 
-Philips Hue Remote API rate limits are enforced server-side with rate limiters (10 req/s for lights, 1 req/s for groups). Client-side rate limiting is also applied for discovery.
+Philips Hue Remote API rate limits are enforced server-side with rate limiters (10 req/s for lights, 1 req/s for groups).
 
 ## Misc
 
 - Don't automatically commit changes unless requested in prompt.
-- Avoid using Gradle without daemon.

@@ -1,4 +1,4 @@
-# Development: builds the server image from source (multi-stage native Dockerfile).
+# Development: builds the image from source.
 #   docker compose up --build
 # For a registry-image deployment instead, use docker-compose.prod.yml.
 services:
@@ -23,21 +23,13 @@ services:
       - .env
 
     volumes:
-      # Persistent SQLite DB for runtime settings (named volume → non-root container keeps write access).
+      # SQLite database: runtime settings, Hue tokens and OAuth state (named volume keeps
+      # write access for the non-root container user).
       - hue-data:/app/data
 
     environment:
       - TZ=Europe/Berlin
       - DATABASE_PATH=/app/data/hue.db
-      # App → Hydra over the internal Docker network (JWKS for token validation). The public OAuth
-      # endpoints are reached by clients via Caddy, never via this URL.
-      - HYDRA_INTERNAL_URL=http://hydra:4444
-      # Hydra admin API (internal only) used by the login/consent provider.
-      - HYDRA_ADMIN_URL=http://hydra:4445
-
-    depends_on:
-      hydra:
-        condition: service_started
 
     healthcheck:
       test: ["CMD", "/app/healthcheck"]
@@ -46,65 +38,5 @@ services:
       retries: 3
       start_period: 10s
 
-  # Ory Hydra: OAuth2 authorization server for MCP (authorize/token/refresh, dynamic client
-  # registration). Its issuer is the app's PUBLIC origin (APP_PUBLIC_URL); Caddy path-routes
-  # /oauth2/* and /.well-known/jwks.json on that domain to this container, so clients see the
-  # OAuth server on the same origin as /mcp. Delegates login & consent to the app's /login and
-  # /consent endpoints. SQLite-backed. Ports are NOT published — only Caddy and the app reach it
-  # over the internal network.
-  hydra-migrate:
-    # v2.2.0 ships Alpine 3.18, whose CA bundle still trusts the compromised eMudhra roots
-    # (https://emudhra.we-have-a-problem.com/); pull the fixed bundle from Alpine 3.23.
-    build: &hydra-build
-      dockerfile_inline: |
-        FROM oryd/hydra:v2.2.0
-        USER root
-        RUN apk add --no-cache --upgrade --repository https://dl-cdn.alpinelinux.org/alpine/v3.23/main \
-              "ca-certificates>=20261020-r0" "ca-certificates-bundle>=20261020-r0"
-        USER ory
-    image: hue-hydra:v2.2.0
-    container_name: hue-hydra-migrate
-    command: migrate sql -e --yes
-    # Hardening: no privilege escalation, no capabilities, immutable rootfs
-    # (writable state lives in the named volume; /tmp is a tmpfs).
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: ["ALL"]
-    read_only: true
-    tmpfs: ["/tmp"]
-    environment:
-      - DSN=sqlite:///var/lib/sqlite/hydra.db?_fk=true&mode=rwc
-    volumes:
-      - hydra-data:/var/lib/sqlite
-    restart: "no"
-
-  hydra:
-    build: *hydra-build
-    image: hue-hydra:v2.2.0
-    container_name: hue-hydra
-    command: serve all --dev   # --dev relaxes HTTPS; fine for local dev
-    restart: unless-stopped
-    # Hardening: no privilege escalation, no capabilities, immutable rootfs
-    # (writable state lives in the named volume; /tmp is a tmpfs).
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: ["ALL"]
-    read_only: true
-    tmpfs: ["/tmp"]
-    depends_on:
-      hydra-migrate:
-        condition: service_completed_successfully
-    environment:
-      - DSN=sqlite:///var/lib/sqlite/hydra.db?_fk=true&mode=rwc
-      - URLS_SELF_ISSUER=${APP_PUBLIC_URL:-http://localhost:8080}
-      - URLS_LOGIN=${APP_PUBLIC_URL:-http://localhost:8080}/login
-      - URLS_CONSENT=${APP_PUBLIC_URL:-http://localhost:8080}/consent
-      - SECRETS_SYSTEM=${HYDRA_SECRETS_SYSTEM:?HYDRA_SECRETS_SYSTEM is required}
-      - OAUTH2_PKCE_ENFORCED_FOR_PUBLIC_CLIENTS=true
-      # Dynamic Client Registration: MCP clients (claude.ai) self-register via /oauth2/register.
-      - OIDC_DYNAMIC_CLIENT_REGISTRATION_ENABLED=true
-      - STRATEGIES_ACCESS_TOKEN=jwt
-    volumes:
-      - hydra-data:/var/lib/sqlite
-
 volumes:
   hue-data:
-  hydra-data:

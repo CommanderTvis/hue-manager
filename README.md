@@ -1,94 +1,138 @@
 # Hue Manager
 
-Self-hosted daylight automation and control for Philips Hue, with Desktop, Web, and
-Android clients. It keeps an all-day lighting schedule running without manual
-re-triggering and provides lamp control independent of the phone app.
+Self-hosted daylight automation and control for Philips Hue, with a web app you can install on a
+phone or computer and an MCP endpoint for AI assistants. It keeps an all-day lighting schedule
+running without manual re-triggering and controls your lamps without the official phone app.
 
 ## Features
 
-- Daylight automation: lamps track the sun for the configured location — warm white when
-  it is dark, off when the sun is up, and an orange evening/night profile after a
-  configurable pseudo-sunset.
+- Day/night cycle that follows the sun at your location: warm white when it is dark, lamps off
+  while the sun is up, and orange evening and night profiles from times you choose. Colors and
+  brightness of each profile are editable.
+- Individual schedules per lamp, with several intervals, weekdays, brightness, and white
+  temperature or color.
 - Automation resumes on its own after a lamp is switched off and back on.
-- Manual changes apply for one hour, then revert to the schedule.
-- Desktop (macOS: BellSoft NIK native image; Linux: JVM), Web (Wasm), and Android clients, kept in sync in real time.
+- Manual changes apply for one hour, then revert to the schedule. Changes made by other apps are
+  detected and can be handed back to automation.
+- A Hue switch or smart button can toggle all automated lamps.
 - Lamps in an active Hue Sync entertainment session are left untouched until it ends.
-- MCP endpoint for reading and setting lamp state from an AI assistant.
-- The server is compiled to a GraalVM native image (~86 MB binary, ~45 MB RAM at idle).
+- One installable web app (PWA) for iOS, Android and desktop, kept in sync across devices, with
+  light and dark themes.
+- A single server process: no separate authorization server or database service.
 
 ## Architecture
 
 ```mermaid
 graph LR
     subgraph You
-        UI[Desktop / Web / Android]
+        UI[Browser / PWA]
         Claude[Claude / MCP client]
     end
 
-    Server[Quarkus server<br/>native binary<br/>automation · cache · MCP]
-    Hydra[Ory Hydra<br/>OAuth2]
+    Server[Hue Manager server<br/>automation · cache · MCP · OAuth]
     Cloud[Philips Cloud]
     Bridge[Hue Bridge]
 
-    UI -->|HTTPS REST| Server
+    UI -->|HTTPS| Server
     Claude -->|MCP + OAuth| Server
-    Server -->|token validation| Hydra
     Server -->|OAuth2 / REST| Cloud
     Cloud --> Bridge
-
-    style Server fill:#fff4e1
-    style Hydra fill:#ffe7e7
-    style Cloud fill:#f0f0f0
-    style Bridge fill:#ffe1f5
 ```
 
-The server reaches the bridge through Philips Cloud over OAuth2; no local network access,
-port forwarding, or VPN is required. MCP clients authenticate via OAuth (Ory Hydra); the
-web and desktop clients use a password.
+Everything is TypeScript. The server is compiled with [Bun](https://bun.com) into one executable;
+the web app is written in [Solid](https://www.solidjs.com). Settings, Philips tokens and OAuth
+state live in a SQLite file.
 
-## Getting started
+The server reaches the bridge through Philips Cloud over OAuth2, so it needs no local network
+access, port forwarding or VPN.
+
+## Deployment
+
+You need a server with Docker, a domain pointing to it, and an app registered at the
+[Hue developer portal](https://developers.meethue.com/add-new-hue-remote-api-app/) with the
+callback URL `https://<your domain>/api/hue/callback`. HTTPS is mandatory for Philips OAuth.
 
 ```bash
-cp .env.example .env   # set password, location, timezone, and Hue OAuth app credentials
-docker compose up -d
+cp .env.example .env               # see "Configuration" below
+cp Caddyfile.example Caddyfile     # replace yourdomain.com
+docker compose -f docker-compose.prod.yml up -d
 ```
 
-Then open the app and authorize the bridge once (Philips login, then press the bridge
-link button). HTTPS via Caddy is required for Hue's OAuth2 — see `Caddyfile.example`.
+This runs the published image behind Caddy, which obtains the TLS certificate. Set `APP_TAG` to
+`sha-<commit>` to pin a version. To build the image from source and serve it on port 8080 without
+Caddy, run `docker compose up --build`.
 
-Desktop (macOS): `brew install --cask commandertvis/hue-manager/hue-manager`
+Then open the app, log in, and authorize the bridge once: log in to Philips, press the link button
+on the bridge, and complete the setup.
 
-Desktop (Linux): `flatpak install --user https://commandertvis.github.io/hue-manager/hue-manager.flatpakref`
+## Configuration
 
-See `.env.example` for configuration and `CLAUDE.md` for the technical reference.
+All configuration is in environment variables; `.env.example` documents each of them.
 
-## Building the desktop app
+| Variable | Meaning |
+|---|---|
+| `HUE_PASSWORD_HASH` | SHA-256 of your password: `printf '%s' 'password' \| shasum -a 256 \| cut -d' ' -f1` |
+| `HUE_JWT_SECRET` | Session signing secret, at least 32 bytes: `openssl rand -base64 48` |
+| `HUE_REGION` | `latitude,longitude` for sunrise and sunset |
+| `HUE_CLIENT_ID`, `HUE_CLIENT_SECRET`, `HUE_APP_ID` | Credentials of your Hue developer app |
+| `HUE_REDIRECT_URI` | The callback URL registered with Philips |
+| `APP_PUBLIC_URL` | Public HTTPS origin of this app; MCP authorization depends on it |
+| `HUE_TIMEZONE` | IANA zone, default `Europe/Berlin` |
+| `HUE_PSEUDO_SUNSET` | Default evening time, `21:05` |
+| `DATABASE_PATH` | SQLite file, default `data/hue.db` (set by the Compose files) |
 
-macOS release builds use BellSoft Liberica NIK Full, pinned by `desktop.*` in `gradle.properties`.
-Gradle downloads the toolchain through Foojay; no separate NIK installation is needed.
-macOS statically links AWT and ships a small JAWT bridge for Skiko. Linux continues
-to use JVM packaging (`:composeApp:createDistributable`) and Flatpak.
-JVM development and Compose Hot Reload remain available through `:composeApp:run`.
+## Installing the app
+
+Open it over HTTPS and choose "Install app" (Chrome, Edge), "Add to Home Screen" (iOS Safari) or
+"Add to Dock" (macOS Safari). It needs a connection to the server and does not work offline.
+
+## MCP
+
+Add `https://<your domain>/mcp` as a connector in your assistant, for example:
 
 ```bash
-./gradlew :composeApp:nativeRun --no-configuration-cache
-./gradlew :composeApp:nativeDmg --no-configuration-cache
+claude mcp add --transport http hue https://<your domain>/mcp
 ```
 
-macOS requires Xcode command line tools. Build on the target architecture.
-Native tasks currently opt out of Gradle's configuration cache.
+Authorization uses OAuth 2.1 with dynamic client registration; you enter the password on a page
+that names the client asking for access.
 
-The distributable is under `composeApp/build/native/dist/`, and the DMG is
-`composeApp/build/native/dmg/hue-manager.dmg`. The DMG contains an ad-hoc-signed
-`Hue Manager.app`; Developer ID signing and notarization are not configured.
+| Tool | What it does |
+|---|---|
+| `get_lamp_state` | State of one lamp and what controls it |
+| `set_lamp_state` | Power, brightness, color or temperature of one lamp, as a manual override |
+| `set_all_lamps` | The same for all lamps |
+| `clear_lamp_override` | Returns a lamp to automation |
+| `get_automation_status` | Current mode, target color and overridden lamps |
+| `wake_up`, `go_to_sleep` | "Lamps on" and "Lamps off" |
 
-`nativeCheck` tests reflective serializer discovery for every shared API model and
-JSON decoding/encoding in the native executable. `nativeGuiCheck` additionally
-opens a Compose window with isolated preferences. DMG packaging requires both checks.
-Reflection/JNI metadata in `composeApp/native/metadata` originates from a NIK tracing
-agent run; serializer metadata is generated from the shared `@Serializable` models.
-When upgrading Compose, Skiko or NIK, exercise text input, clipboard, dialogs and API
-calls with the tracing agent again, and review the resulting metadata before release.
-Use `./gradlew :composeApp:nativeTrace --no-configuration-cache`; close the app normally
-to flush `composeApp/build/native/traced-metadata/`. Merge relevant entries into the
-checked-in metadata and rerun both native checks on macOS.
+The `hue://lamps` resource lists all lamps with their state.
+
+## Upgrading from 1.x
+
+The configuration, database, Hue authorization and API paths carry over.
+
+- Remove the `hydra` services, their volume and the `HYDRA_*` settings from your Compose setup.
+- Remove the reverse proxy routes for `/oauth2/*` and `/.well-known/jwks.json`; send everything
+  to the app.
+- Make sure `APP_PUBLIC_URL` is your public HTTPS origin.
+- Remove and re-add the MCP connector: clients registered before are unknown to the new server.
+- The native desktop and Android apps are legacy and no longer updated; install the web app
+  instead.
+
+## Development
+
+Requires Bun 1.4.5 or newer.
+
+```bash
+bun install
+bun run dev:server   # reads .env, listens on :8080
+bun run dev:web      # http://localhost:5173, proxies the API to :8080
+bun run typecheck
+bun test
+bun run build        # dist/web and dist/hue-manager
+HUE_BIN=dist/hue-manager bun test test/app.test.ts   # end to end against the executable
+```
+
+To run the built executable locally, set `WEB_DIR=dist/web`. See `AGENTS.md` for the technical
+reference.

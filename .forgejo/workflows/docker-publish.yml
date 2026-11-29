@@ -1,4 +1,4 @@
-# Build the native server image (linux/amd64) on every push to master and publish it to this forge's registry.
+# Build the server image (linux/amd64) on every push to master and publish it to this forge's registry.
 # Needs a runner with a Docker socket (label `docker`) and the automatic token, or a REGISTRY_TOKEN repo secret (package write) if that is not allowed to push.
 on:
   push:

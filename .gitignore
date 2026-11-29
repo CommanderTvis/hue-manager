@@ -1,47 +1,23 @@
-*.iml
-.kotlin
-.gradle
-**/build/
-xcuserdata
-!src/**/build/
-local.properties
-.idea
-.DS_Store
-captures
-.externalNativeBuild
-.cxx
-*.xcodeproj/*
-!*.xcodeproj/project.pbxproj
-!*.xcodeproj/xcshareddata/
-!*.xcodeproj/project.xcworkspace/
-!*.xcworkspace/contents.xcworkspacedata
-**/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+dist/
+
+# Secrets and local configuration
 .env
 Caddyfile
+.mcp.json
+.claude/
+CLAUDE.local.md
 
-# Local SQLite settings database (and WAL sidecar files)
+# Local SQLite database (and WAL sidecar files)
 /data/
 *.db
 *.db-wal
 *.db-shm
 
-kotlin-js-store/
-
-.claude/
-CLAUDE.local.md
-
-# CI build artifacts
-build-output/
-
-# CI-staged jpackage app image for flatpak-builder (see flatpak-pages.yml)
-flatpak/app/
-/pages/
-/builddir/
-/.flatpak-builder/
+.DS_Store
+.idea
+log.txt
 
 # Deployment scripts
 update.sh
-log.txt
-
-.mcp.json
+*.bun-build
