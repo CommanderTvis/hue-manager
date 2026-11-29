@@ -4,8 +4,15 @@ cask "hue-manager" do
 
   url "https://github.com/CommanderTvis/hue-manager/releases/download/nightly/hue-manager.dmg"
   name "Hue Manager"
-  desc "Philips Hue lamp management desktop application"
+  desc "Legacy Philips Hue lamp management desktop application"
   homepage "https://github.com/CommanderTvis/hue-manager"
+
+  deprecate! date: "2026-11-29", because: :discontinued
+
+  caveats <<~EOS
+    This desktop app is legacy and no longer updated. Open your Hue Manager server in a
+    browser and install it as a web app instead.
+  EOS
 
   depends_on macos: :ventura
 
