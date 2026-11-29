@@ -9,7 +9,7 @@
     "build:web": "bun --bun vite build",
     "build:server": "bun build --compile --bytecode --format=esm --sourcemap --compile-exec-argv=--smol --no-compile-autoload-dotenv --no-compile-autoload-bunfig ./src/server/main.ts --outfile dist/hue-manager",
     "build": "bun run build:web && bun run build:server",
-    "typecheck": "bun --bun tsc -p tsconfig.json && bun --bun tsc -p src/web/tsconfig.json",
+    "typecheck": "bun check --no-script -p tsconfig.json && bun check --no-script -p src/web/tsconfig.json",
     "test": "bun test",
     "test:binary": "HUE_BIN=dist/hue-manager bun test test/app.test.ts",
     "check": "bun run typecheck && bun test && bun run build && bun run test:binary"

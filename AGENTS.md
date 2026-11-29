@@ -39,6 +39,9 @@ No linter or formatter is configured.
 
 ## Gotchas
 
+- Type checking is `bun check`, built into Bun, so a Bun upgrade can change what it reports. Keep
+  `--no-script` (without it `bun check` runs the `check` script) and one `-p` per project
+  (`bun check src test` skips `src/web`). The `typescript` package is there for editors.
 - Never add `--minify` to the server build. `oidc-provider` looks up TTLs and storage models by
   class name; minified, access tokens are issued without an expiry (`--keep-names` does not help).
 - `--bytecode` needs `--format=esm` because of top-level `await`.
