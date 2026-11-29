@@ -1,0 +1,4 @@
+# Shell scripts must keep LF and Windows batch files CRLF, whatever core.autocrlf says.
+scripts/mise text eol=lf
+scripts/mise-pinned text eol=lf
+*.cmd text eol=crlf

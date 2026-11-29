@@ -1,0 +1,31 @@
+#!/bin/sh
+# Entry point for every toolchain command: `scripts/mise run <task>`, `scripts/mise tasks`, `scripts/mise x -- <cmd>`.
+# A mise already on the machine (PATH, Homebrew, ~/.local/bin) runs as is. Without one, the mise release pinned (with
+# checksums) in mise-pinned is downloaded into mise's own data directory and runs instead. Either way tools install into
+# mise's data directory (default ~/.local/share/mise), and the checkout's mise.toml and mise.lock decide what is
+# installed.
+set -eu
+root="$(cd "$(dirname "$0")/.." && pwd)"
+export MISE_TRUSTED_CONFIG_PATHS="$root${MISE_TRUSTED_CONFIG_PATHS:+:$MISE_TRUSTED_CONFIG_PATHS}"
+system="$(command -v mise 2>/dev/null || true)"
+case "$system" in "$root"/*) system="" ;; esac
+if [ -z "$system" ]; then
+  for candidate in /opt/homebrew/bin/mise /usr/local/bin/mise "$HOME/.local/bin/mise" "$HOME/.local/share/mise/bin/mise" /home/linuxbrew/.linuxbrew/bin/mise; do
+    if [ -x "$candidate" ]; then system="$candidate"; break; fi
+  done
+fi
+if [ -n "$system" ]; then exec "$system" "$@"; fi
+# The pinned mise downloads itself on first use; concurrent first runs would replace the binary under one another,
+# so the first call is serialised (a lock older than two minutes is stale).
+data="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+mkdir -p "$data"
+lock="$data/bootstrap.lock"
+until mkdir "$lock" 2>/dev/null; do
+  [ -z "$(find "$lock" -maxdepth 0 -mmin +2 2>/dev/null)" ] || rmdir "$lock" 2>/dev/null || true
+  sleep 1
+done
+trap 'rmdir "$lock" 2>/dev/null || true' EXIT HUP INT TERM
+"$root/scripts/mise-pinned" --version >/dev/null 2>&1
+rmdir "$lock" 2>/dev/null || true
+trap - EXIT HUP INT TERM
+exec "$root/scripts/mise-pinned" "$@"

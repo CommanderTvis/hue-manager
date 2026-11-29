@@ -126,18 +126,21 @@ The configuration, database, Hue authorization and API paths carry over.
 
 ## Development
 
-Requires Bun 1.4.5 or newer.
+Git is all you need to install: `scripts/mise` (`scripts\mise.cmd` on Windows) downloads a
+checksum-pinned [mise](https://mise.jdx.dev) on first use, and mise installs the pinned Bun. It
+fetches with `curl` or `wget`. A mise you already have is used instead.
 
 ```bash
-bun install
-bun run dev:server   # reads .env, listens on :8080
-bun run dev:web      # http://localhost:5173, proxies the API to :8080
-bun run typecheck
-bun test
-bun run build        # dist/web and dist/hue-manager
-HUE_BIN=dist/hue-manager bun test test/app.test.ts   # end to end against the executable
+git clone https://github.com/CommanderTvis/hue-manager && cd hue-manager
+scripts/mise run build        # dist/web and dist/hue-manager
+scripts/mise run check        # types, tests, build, end-to-end tests of the executable
+scripts/mise run dev:server   # reads .env, listens on :8080
+scripts/mise run dev:web      # http://localhost:5173, proxies the API to :8080
+scripts/mise tasks            # the list
 ```
 
+With Bun 1.4.5 installed, the same scripts run directly (`bun install`, `bun run check`). Only the
+container image needs Docker.
+
 To run the built executable locally, export the variables (it does not read `.env`) and set
-`WEB_DIR=dist/web`. See `AGENTS.md` for the technical
-reference.
+`WEB_DIR=dist/web`. See `AGENTS.md` for the technical reference.

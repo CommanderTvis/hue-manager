@@ -17,7 +17,7 @@ ARG BUILD_COMMIT=unknown
 ENV BUILD_COMMIT=$BUILD_COMMIT
 # The end-to-end tests run once more against the compiled executable: bundling can break what
 # works from source.
-RUN bun run typecheck && bun test && bun run build && HUE_BIN=dist/hue-manager bun test test/app.test.ts
+RUN bun run check
 
 # Fixed-purpose HTTP healthcheck; the runtime has no shell or curl.
 FROM gcc:15@sha256:169ad652c36ea40af75d6a66682f527dbf0ad02982295d0a8c76f2ee803efeae AS healthcheck

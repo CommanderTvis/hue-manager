@@ -1,0 +1,36 @@
+# The toolchain of this checkout. `scripts/mise run <task>` installs the pins on demand, so Git (plus the curl or
+# wget that every desktop system ships) is all a machine needs; mise.lock holds the archive checksums of every
+# platform and is committed. Docker is needed only to build the container image.
+min_version = "2026.11.10"
+
+[settings]
+lockfile = true
+
+[tools]
+# Keep in step with the oven/bun image in the Dockerfile. Bun is the only tool: it installs the packages, runs
+# TypeScript, Vite and the tests, and compiles the server.
+bun = "1.4.5"
+
+[tasks.deps]
+description = "Install the locked packages"
+run = "bun install --frozen-lockfile --ignore-scripts"
+
+[tasks.build]
+description = "Build the web app and the server executable into dist/"
+depends = ["deps"]
+run = "bun run build"
+
+[tasks.check]
+description = "Type-check, test, build and test the executable, as the image build does"
+depends = ["deps"]
+run = "bun run check"
+
+[tasks."dev:server"]
+description = "Server on :8080 with reload; reads .env"
+depends = ["deps"]
+run = "bun run dev:server"
+
+[tasks."dev:web"]
+description = "Web app on :5173 with reload, proxying the API to :8080"
+depends = ["deps"]
+run = "bun run dev:web"
