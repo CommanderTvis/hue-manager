@@ -20,7 +20,7 @@ ENV BUILD_COMMIT=$BUILD_COMMIT
 RUN bun run check
 
 # Fixed-purpose HTTP healthcheck; the runtime has no shell or curl.
-FROM gcc:15@sha256:169ad652c36ea40af75d6a66682f527dbf0ad02982295d0a8c76f2ee803efeae AS healthcheck
+FROM gcc:16@sha256:b560ecf8f694944afa8137ba7462a73f75bb799880535fcd7e0dfc890ba8b27a AS healthcheck
 COPY container/healthcheck.c /tmp/healthcheck.c
 RUN gcc -Os -s -Wall -Wextra -Werror -static-pie -fPIE -fstack-protector-strong -D_FORTIFY_SOURCE=3 \
       -Wl,-z,relro,-z,now,-z,noexecstack -o /tmp/healthcheck /tmp/healthcheck.c \
