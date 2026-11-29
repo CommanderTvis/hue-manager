@@ -115,6 +115,8 @@ operation in flight are grayed out on every client; the mark expires after 5 s.
 
 ## Containers
 
-Distroless runtime, UID 1001, read-only root filesystem, no capabilities, `/tmp` tmpfs; only
-`/app/data` is writable. `container/healthcheck.c` is built to `/app/healthcheck`, which the
+Distroless `base-nossl` runtime (the executable needs glibc only; TLS and CA roots are Bun's own),
+UID 1001, read-only root filesystem, no capabilities, process limit, `noexec` `/tmp`; only
+`/app/data` is writable. The executable does not read `.env` or `bunfig.toml`. Code generation from
+strings stays enabled: with it disallowed, `depd` (under `oidc-provider`) crashes at startup. Base images are pinned by digest and updated by Dependabot. `container/healthcheck.c` is built to `/app/healthcheck`, which the
 Compose files (including the deploy repo's) call.

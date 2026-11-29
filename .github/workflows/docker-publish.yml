@@ -76,7 +76,8 @@ jobs:
 
           PWHASH=$(printf 'smoke' | sha256sum | cut -d' ' -f1)
           docker run -d --name app -p 8080:8080 \
-            --read-only --tmpfs /tmp:noexec,nosuid,nodev --cap-drop ALL --security-opt no-new-privileges:true \
+            --read-only --tmpfs /tmp:noexec,nosuid,nodev,size=16m --cap-drop ALL --security-opt no-new-privileges:true \
+            --pids-limit 256 \
             -v huesmoke-data:/app/data \
             -e HUE_PASSWORD_HASH="$PWHASH" \
             -e HUE_JWT_SECRET=smoke-jwt-secret-at-least-32-bytes-long \
@@ -94,6 +95,8 @@ jobs:
           done
           if [ "$code" != "200" ]; then echo "::error::app did not become healthy"; docker logs app; exit 1; fi
           docker exec app /app/healthcheck
+          [ "$(docker image inspect "$IMG" --format '{{.Config.User}}')" = "1001:1001" ] || { echo "::error::image does not run as 1001"; exit 1; }
+          if docker run --rm --entrypoint /bin/sh "$IMG" -c true 2>/dev/null; then echo "::error::image contains a shell"; exit 1; fi
 
           fail=0
           check() {

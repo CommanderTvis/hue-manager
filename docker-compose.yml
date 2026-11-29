@@ -9,15 +9,17 @@ services:
     image: hue-manager:dev
     container_name: hue-manager
     restart: unless-stopped
-    # Hardening: no privilege escalation, no capabilities, immutable rootfs
-    # (writable state lives in the named volume; /tmp is a tmpfs).
+    # Hardening: no privilege escalation, no capabilities, immutable rootfs, a bounded process
+    # count. Writable state lives in the named volume; /tmp is a small non-executable tmpfs.
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
     read_only: true
-    tmpfs: ["/tmp"]
+    tmpfs: ["/tmp:noexec,nosuid,nodev,size=16m"]
+    pids_limit: 256
 
+    # Loopback only: this setup has no TLS.
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
     env_file:
       - .env

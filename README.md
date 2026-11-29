@@ -59,8 +59,11 @@ docker compose -f docker-compose.prod.yml up -d
 ```
 
 This runs the published image behind Caddy, which obtains the TLS certificate. Set `APP_TAG` to
-`sha-<commit>` to pin a version. To build the image from source and serve it on port 8080 without
-Caddy, run `docker compose up --build`.
+`sha-<commit>` to pin a version. To build the image from source and serve it on
+`localhost:8080` without Caddy, run `docker compose up --build`.
+
+The image is distroless (glibc only, no shell or package manager) and runs as an unprivileged
+user with a read-only filesystem, no capabilities and a process limit.
 
 Then open the app, log in, and authorize the bridge once: log in to Philips, press the link button
 on the bridge, and complete the setup.
@@ -134,5 +137,6 @@ bun run build        # dist/web and dist/hue-manager
 HUE_BIN=dist/hue-manager bun test test/app.test.ts   # end to end against the executable
 ```
 
-To run the built executable locally, set `WEB_DIR=dist/web`. See `AGENTS.md` for the technical
+To run the built executable locally, export the variables (it does not read `.env`) and set
+`WEB_DIR=dist/web`. See `AGENTS.md` for the technical
 reference.

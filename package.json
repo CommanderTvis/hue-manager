@@ -7,7 +7,7 @@
     "dev:server": "bun --watch src/server/main.ts",
     "dev:web": "vite",
     "build:web": "vite build",
-    "build:server": "bun build --compile --bytecode --format=esm --sourcemap --compile-exec-argv=--smol ./src/server/main.ts --outfile dist/hue-manager",
+    "build:server": "bun build --compile --bytecode --format=esm --sourcemap --compile-exec-argv=--smol --no-compile-autoload-dotenv --no-compile-autoload-bunfig ./src/server/main.ts --outfile dist/hue-manager",
     "build": "bun run build:web && bun run build:server",
     "typecheck": "tsc -p tsconfig.json && tsc -p src/web/tsconfig.json",
     "test": "bun test"
