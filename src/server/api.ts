@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import type { ColorMode, Group, GroupType, Lamp, LampType, SettingsResponse, StatusResponse, SyncResponse } from "../shared/api.ts";
-import type { Auth } from "./auth.ts";
+import { type Auth, loginFailures } from "./auth.ts";
 import { type AutomationManager, ValidationError } from "./automation.ts";
 import type { Config } from "./config.ts";
 import { escapeHtml, htmlPage } from "./html.ts";
@@ -129,7 +129,7 @@ async function hueLink({ hue }: Services): Promise<Response> {
   return Response.json({ success: false, message });
 }
 
-async function route(services: Services, request: Request, path: string): Promise<Response> {
+async function route(services: Services, request: Request, path: string, address: string): Promise<Response> {
   const { config, auth, hue, automation } = services;
   const key = `${request.method} ${path}`;
   const requireAuth = () => {
@@ -137,11 +137,14 @@ async function route(services: Services, request: Request, path: string): Promis
   };
 
   switch (key) {
+    case "GET /api/auth":
+      return Response.json({ turnstileSiteKey: config.turnstile?.siteKey ?? null });
     case "POST /api/auth": {
-      const { password } = await body(request, authRequestSchema);
-      return auth.verifyPassword(password)
-        ? Response.json({ success: true, error: null, token: auth.issueToken() })
-        : Response.json({ success: false, error: "Invalid password" }, { status: 401 });
+      const { password, turnstileToken } = await body(request, authRequestSchema);
+      const result = await auth.login(password, turnstileToken ?? "", address);
+      if (result === "ok") return Response.json({ success: true, error: null, token: auth.issueToken() });
+      const { status, message } = loginFailures[result];
+      return Response.json({ success: false, error: message }, { status });
     }
     case "GET /api/hue/authorize": {
       const state = randomUUID();
@@ -294,10 +297,10 @@ async function route(services: Services, request: Request, path: string): Promis
   throw new ApiError(404, "Not found");
 }
 
-export async function handleApi(services: Services, request: Request): Promise<Response> {
+export async function handleApi(services: Services, request: Request, address: string): Promise<Response> {
   const path = new URL(request.url).pathname;
   try {
-    return await route(services, request, path);
+    return await route(services, request, path, address);
   } catch (error) {
     if (error instanceof ApiError || error instanceof ValidationError) {
       const status = error instanceof ApiError ? error.status : 400;

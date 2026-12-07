@@ -29,7 +29,7 @@ export const lampScheduleSchema = z.object({
   intervals: z.array(intervalSchema).default([]),
 }) satisfies z.ZodType<LampSchedule>;
 
-export const authRequestSchema = z.object({ password: z.string() });
+export const authRequestSchema = z.object({ password: z.string(), turnstileToken: z.string().optional() });
 
 export const lampUpdateSchema = z.object({
   on: z.boolean().nullish(),

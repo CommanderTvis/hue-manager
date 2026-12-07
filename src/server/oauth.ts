@@ -2,7 +2,7 @@ import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { OAuthError, OAuthErrorCode, requireBearerAuth } from "@modelcontextprotocol/server";
 import Provider, { errors, interactionPolicy, type JWK } from "oidc-provider";
-import type { Auth } from "./auth.ts";
+import { type Auth, loginFailures } from "./auth.ts";
 import type { Config } from "./config.ts";
 import type { SettingsStore } from "./db.ts";
 import { escapeHtml, htmlPage } from "./html.ts";
@@ -103,12 +103,19 @@ export function createOAuth(config: Config, store: SettingsStore, auth: Auth) {
   provider.proxy = true;
   provider.on("server_error", (_ctx, error) => log.error("OAuth server error", error));
 
-  async function interaction(request: IncomingMessage, response: ServerResponse, form: URLSearchParams | null) {
+  async function interaction(request: IncomingMessage, response: ServerResponse, form: URLSearchParams | null, address: string) {
     const details = await provider.interactionDetails(request, response);
     const client = await provider.Client.find(String(details.params.client_id));
-    const failed = form !== null && !auth.verifyPassword(form.get("password") ?? "");
-    if (form === null || failed) {
-      if (failed) log.warn("OAuth login rejected: invalid password");
+    const result =
+      form && (await auth.login(form.get("password") ?? "", form.get("cf-turnstile-response") ?? "", address));
+    if (result !== "ok") {
+      const failure = result ? loginFailures[result] : null;
+      if (failure) log.warn(`OAuth login rejected: ${result}`);
+      const widget = config.turnstile
+        ? `<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+<div class="cf-turnstile" data-sitekey="${escapeHtml(config.turnstile.siteKey)}" data-size="flexible" style="margin-top: 14px"></div>
+`
+        : "";
       return htmlPage(
         "Sign in - Hue Manager",
         `<h1>Sign in to Hue Manager</h1>
@@ -116,10 +123,10 @@ export function createOAuth(config: Config, store: SettingsStore, auth: Auth) {
 <code>${escapeHtml(String(details.params.redirect_uri))}</code></p>
 <form method="post" action="${INTERACTION_PREFIX}${escapeHtml(details.uid)}">
 <input type="password" name="password" placeholder="Password" autocomplete="current-password" required autofocus>
-<button>Sign in and allow</button>
+${widget}<button>Sign in and allow</button>
 </form>
-${failed ? '<p class="error">Invalid password</p>' : ""}`,
-        failed ? 401 : 200,
+${failure ? `<p class="error">${failure.message}</p>` : ""}`,
+        failure?.status ?? 200,
       );
     }
     const grant = new provider.Grant({ accountId: OWNER, clientId: String(details.params.client_id) });

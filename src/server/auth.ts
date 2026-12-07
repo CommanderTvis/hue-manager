@@ -1,9 +1,20 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Config } from "./config.ts";
+import { log } from "./log.ts";
 
 const ISSUER = "hue-manager";
 const SUBJECT = "admin";
 const HEADER = Buffer.from(JSON.stringify({ alg: "HS256" })).toString("base64url");
+
+const ATTEMPTS_PER_MINUTE = 5;
+
+export type LoginResult = "ok" | "rate-limited" | "challenge-failed" | "wrong-password";
+
+export const loginFailures = {
+  "rate-limited": { status: 429, message: "Too many attempts, try again in a minute" },
+  "challenge-failed": { status: 403, message: "Verification failed, try again" },
+  "wrong-password": { status: 401, message: "Invalid password" },
+} as const;
 
 const equal = (a: string, b: string) => {
   const left = Buffer.from(a);
@@ -13,9 +24,42 @@ const equal = (a: string, b: string) => {
 
 /** The single password, and the session JWT the web client gets in exchange for it. */
 export class Auth {
-  constructor(private readonly config: Pick<Config, "passwordHash" | "jwtSecret" | "jwtTtlDays">) {}
+  private readonly attempts = new Map<string, { count: number; resetAt: number }>();
 
-  verifyPassword(password: string): boolean {
+  constructor(private readonly config: Pick<Config, "passwordHash" | "jwtSecret" | "jwtTtlDays" | "turnstile">) {}
+
+  /** One password attempt from either form: the per-address limit, then Turnstile, then the password. */
+  async login(password: string, challenge: string, address: string): Promise<LoginResult> {
+    if (!this.allowAttempt(address)) return "rate-limited";
+    if (!(await this.passesChallenge(challenge, address))) return "challenge-failed";
+    return this.verifyPassword(password) ? "ok" : "wrong-password";
+  }
+
+  private allowAttempt(address: string, now = Date.now()): boolean {
+    for (const [key, window] of this.attempts) if (window.resetAt <= now) this.attempts.delete(key);
+    const window = this.attempts.get(address) ?? { count: 0, resetAt: now + 60_000 };
+    this.attempts.set(address, window);
+    return ++window.count <= ATTEMPTS_PER_MINUTE;
+  }
+
+  private async passesChallenge(response: string, remoteip: string): Promise<boolean> {
+    const { turnstile } = this.config;
+    if (!turnstile) return true;
+    if (!response) return false;
+    try {
+      const result = await fetch(turnstile.verifyUrl, {
+        method: "POST",
+        body: new URLSearchParams({ secret: turnstile.secretKey, response, remoteip }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      return ((await result.json()) as { success?: boolean }).success === true;
+    } catch (error) {
+      log.error("Turnstile verification unavailable", error);
+      return false;
+    }
+  }
+
+  private verifyPassword(password: string): boolean {
     return equal(createHash("sha256").update(password).digest("hex"), this.config.passwordHash);
   }
 

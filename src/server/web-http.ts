@@ -8,6 +8,12 @@ export class HttpError extends Error {
   }
 }
 
+/** The address the reverse proxy reports (the last entry of a list), or the peer's without one. */
+export function clientAddress(incoming: IncomingMessage, header: string): string {
+  const forwarded = [incoming.headers[header] ?? []].flat().join(",").split(",").at(-1)?.trim();
+  return forwarded || (incoming.socket.remoteAddress ?? "unknown");
+}
+
 /** A fetch-style request for a `node:http` one, which oidc-provider requires us to serve from. */
 export async function toRequest(incoming: IncomingMessage, outgoing: ServerResponse): Promise<Request> {
   const headers = new Headers();

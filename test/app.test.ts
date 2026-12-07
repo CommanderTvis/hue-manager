@@ -15,6 +15,10 @@ const cloud = Bun.serve({
   port: 0,
   async fetch(request) {
     const { pathname } = new URL(request.url);
+    if (pathname === "/siteverify") {
+      const form = await request.formData();
+      return Response.json({ success: form.get("secret") === "turnstile-secret" && form.get("response") === "human" });
+    }
     if (pathname === "/v2/oauth2/token") {
       accessToken = "fresh";
       return Response.json({ access_token: accessToken, refresh_token: "rotated" });
@@ -38,7 +42,7 @@ const port = reserve.port!;
 await reserve.stop(true);
 const base = `http://localhost:${port}`;
 
-const env = {
+const env: Record<string, string> = {
   PORT: String(port),
   APP_PUBLIC_URL: base,
   DATABASE_PATH: join(directory, "hue.db"),
@@ -129,6 +133,41 @@ test("password login protects writes", async () => {
   });
 });
 
+test("limits password attempts per client address", async () => {
+  const attempt = (address: string) =>
+    fetch(`${base}/api/auth`, {
+      ...send("POST", { password: "nope" }),
+      headers: { "content-type": "application/json", "x-forwarded-for": address },
+    }).then((response) => response.status);
+  for (let i = 0; i < 5; i++) expect(await attempt("203.0.113.1")).toBe(401);
+  expect(await attempt("203.0.113.1")).toBe(429);
+  expect(await attempt("203.0.113.2")).toBe(401);
+});
+
+test("requires Turnstile on both password forms when configured", async () => {
+  expect((await json("/api/auth")).body).toEqual({ turnstileSiteKey: null });
+  await stop();
+  Object.assign(env, {
+    HUE_TURNSTILE_SITE_KEY: "turnstile-site",
+    HUE_TURNSTILE_SECRET_KEY: "turnstile-secret",
+    HUE_TURNSTILE_VERIFY_URL: `http://localhost:${cloud.port}/siteverify`,
+  });
+  stop = await start();
+  try {
+    expect((await json("/api/auth")).body).toEqual({ turnstileSiteKey: "turnstile-site" });
+    expect((await json("/api/auth", send("POST", { password: "secret" }))).status).toBe(403);
+    expect((await json("/api/auth", send("POST", { password: "secret", turnstileToken: "bot" }))).status).toBe(403);
+    expect((await json("/api/auth", send("POST", { password: "secret", turnstileToken: "human" }))).status).toBe(200);
+    await stop(); // resets the attempt limit
+    stop = await start();
+    await authorize("https://claude.ai/api/mcp/auth_callback", "human");
+  } finally {
+    await stop();
+    for (const key of Object.keys(env)) if (key.startsWith("HUE_TURNSTILE_")) delete env[key];
+    stop = await start();
+  }
+}, 30_000);
+
 test("serves the web client and keeps reserved paths out of the fallback", async () => {
   const index = await fetch(`${base}/settings`);
   expect(await index.text()).toContain("Hue Manager");
@@ -145,7 +184,7 @@ test("escapes the Hue callback error", async () => {
 });
 
 /** Registers a client and walks the authorization code flow the way an MCP client does. */
-async function authorize(redirectUri: string) {
+async function authorize(redirectUri: string, challenge?: string) {
   const metadata = (await json("/.well-known/oauth-authorization-server")).body;
   const registration = await json("/oauth/register", send("POST", {
     client_name: "Test <client>",
@@ -187,7 +226,15 @@ async function authorize(redirectUri: string) {
   const interaction = start.headers.get("location")!;
   const form = await (await browse(interaction)).text();
   expect(form).toContain("Test &#60;client&#62;");
-  const login = (password: string) => browse(interaction, { method: "POST", body: new URLSearchParams({ password }) });
+  const login = (password: string, token = challenge) =>
+    browse(interaction, {
+      method: "POST",
+      body: new URLSearchParams({ password, ...(token ? { "cf-turnstile-response": token } : {}) }),
+    });
+  if (challenge) {
+    expect(form).toContain('data-sitekey="turnstile-site"');
+    expect((await login("secret", "bot")).status).toBe(403);
+  }
   expect((await login("wrong")).status).toBe(401);
   const accepted = await login("secret");
   expect(accepted.status).toBe(303);

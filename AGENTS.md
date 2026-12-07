@@ -86,11 +86,13 @@ are not persisted.
   Access tokens are opaque, bound to `<origin>/mcp`, and live an hour; refresh tokens live 30 days.
   Registration is open, so the password is asked on every authorization and the page names the
   client and its redirect URI.
+- Both password forms allow 5 attempts a minute per client address and, when the optional
+  `HUE_TURNSTILE_*` keys are set, require Turnstile. `GET /api/auth` returns the site key.
 - The two token kinds are never accepted in each other's place.
 
 ## API
 
-- `POST /api/auth`
+- `GET`/`POST /api/auth`
 - `GET /api/hue/authorize`, `GET /api/hue/callback` (registered with Philips: do not move),
   `POST /api/hue/link`
 - `GET /api/status`, `/api/sync`, `/api/lamps`, `/api/lamps/{id}`, `/api/groups`, `/api/sensors`,

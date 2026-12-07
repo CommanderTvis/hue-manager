@@ -46,7 +46,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 const lampPath = (id: string) => `/api/lamps/${encodeURIComponent(id)}`;
 
 export const api = {
-  login: (password: string) => request<{ token: string }>("POST", "/api/auth", { password }),
+  loginOptions: () => request<{ turnstileSiteKey: string | null }>("GET", "/api/auth"),
+  login: (password: string, turnstileToken?: string) =>
+    request<{ token: string }>("POST", "/api/auth", { password, turnstileToken }),
   status: () => request<StatusResponse>("GET", "/api/status"),
   authorizationUrl: () => request<{ authorizationUrl: string }>("GET", "/api/hue/authorize"),
   sync: () => request<SyncResponse>("GET", "/api/sync"),

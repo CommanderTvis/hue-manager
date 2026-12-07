@@ -10,7 +10,7 @@ import { log } from "./log.ts";
 import { createMcp } from "./mcp.ts";
 import { createOAuth, INTERACTION_PREFIX } from "./oauth.ts";
 import { serveStatic } from "./static.ts";
-import { sendResponse, toRequest, HttpError } from "./web-http.ts";
+import { clientAddress, sendResponse, toRequest, HttpError } from "./web-http.ts";
 
 export async function startApp(config: Config) {
   const store = new SettingsStore(config.databasePath);
@@ -24,10 +24,11 @@ export async function startApp(config: Config) {
   async function handle(incoming: IncomingMessage, outgoing: ServerResponse): Promise<void> {
     const url = new URL(incoming.url ?? "/", "http://localhost");
     const path = url.pathname;
+    const address = clientAddress(incoming, config.clientIpHeader);
     if (path.startsWith(INTERACTION_PREFIX)) {
       const form =
         incoming.method === "POST" ? new URLSearchParams(await (await toRequest(incoming, outgoing)).text()) : null;
-      const page = await oauth.interaction(incoming, outgoing, form);
+      const page = await oauth.interaction(incoming, outgoing, form, address);
       if (page) await sendResponse(page, outgoing);
       return;
     }
@@ -47,7 +48,7 @@ export async function startApp(config: Config) {
     } else if (path === "/.well-known/oauth-protected-resource" || path === "/.well-known/oauth-protected-resource/mcp") {
       response = Response.json(oauth.resourceMetadata, { headers: { "access-control-allow-origin": "*" } });
     } else if (path.startsWith("/api/")) {
-      response = await handleApi(services, request);
+      response = await handleApi(services, request, address);
     } else if (request.method === "GET" || request.method === "HEAD") {
       response = await serveStatic(config.webDir, path);
     } else {

@@ -1,5 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import { api, errorMessage } from "../api.ts";
+import { createTurnstile } from "./turnstile.tsx";
 
 export function Login(props: { notice: string | null; onLogin: (token: string) => void }) {
   const [password, setPassword] = createSignal("");
@@ -7,16 +8,19 @@ export function Login(props: { notice: string | null; onLogin: (token: string) =
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
 
+  const turnstile = createTurnstile();
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     const value = password();
-    if (!value.trim()) return;
+    if (!value.trim() || turnstile.pending()) return;
     setBusy(true);
     setError(null);
     try {
-      props.onLogin((await api.login(value)).token);
+      props.onLogin((await api.login(value, turnstile.token() || undefined)).token);
     } catch (failure) {
       setError(errorMessage(failure));
+      turnstile.reset();
     } finally {
       setBusy(false);
     }
@@ -42,6 +46,7 @@ export function Login(props: { notice: string | null; onLogin: (token: string) =
             </button>
           </span>
         </label>
+        <turnstile.Widget />
         <Show when={error() ?? props.notice}>
           {(message) => (
             <p class="error" role="alert">
@@ -49,7 +54,7 @@ export function Login(props: { notice: string | null; onLogin: (token: string) =
             </p>
           )}
         </Show>
-        <button class="filled" disabled={busy() || !password().trim()}>
+        <button class="filled" disabled={busy() || !password().trim() || turnstile.pending()}>
           {busy() ? "Logging in..." : "Login"}
         </button>
       </form>

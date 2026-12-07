@@ -77,6 +77,8 @@ All configuration is in environment variables; `.env.example` documents each of 
 |---|---|
 | `HUE_PASSWORD_HASH` | SHA-256 of your password: `printf '%s' 'password' \| shasum -a 256 \| cut -d' ' -f1` |
 | `HUE_JWT_SECRET` | Session signing secret, at least 32 bytes: `openssl rand -base64 48` |
+| `HUE_TURNSTILE_SITE_KEY`, `HUE_TURNSTILE_SECRET_KEY` | Optional Cloudflare Turnstile on both password forms; set both or neither |
+| `HUE_CLIENT_IP_HEADER` | Header with the client address for the limit of 5 password attempts a minute, default `x-forwarded-for` |
 | `HUE_REGION` | `latitude,longitude` for sunrise and sunset |
 | `HUE_CLIENT_ID`, `HUE_CLIENT_SECRET`, `HUE_APP_ID` | Credentials of your Hue developer app |
 | `HUE_REDIRECT_URI` | The callback URL registered with Philips |

@@ -96,6 +96,9 @@ Two bearer schemes coexist on the same origin and are never accepted in each oth
 Because anyone can register a client, the password is asked on every authorization and no login
 is remembered.
 
+Both password forms allow 5 attempts a minute per client address. Cloudflare Turnstile is optional
+on top, so an installation without a Cloudflare account still works.
+
 ## Persistence
 
 !control select settings-persistence
